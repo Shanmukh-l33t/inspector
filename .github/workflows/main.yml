@@ -91,6 +91,46 @@ jobs:
         env:
           NPM_CONFIG_PROVENANCE: "true"
 
+      # `npm deprecate` is a point-in-time write to the versions matching the
+      # range at run time — nothing carries it forward to versions published
+      # later, and package.json carries no deprecation metadata. Without this
+      # step every v1 release lands un-deprecated (as #2080's 1.0.2 did, fixed
+      # by hand after the fact), which is the same root cause that left
+      # 2.0.0-rc.1/2/3 un-deprecated after #1816's `<2.0.0` run.
+      #
+      # Deprecate the EXACT version just published, never a range: in semver a
+      # prerelease sorts below its release, so `<2.0.0` also matches every
+      # 2.0.0-rc.* (verified un-deprecated on the live registry) and would
+      # stamp v2 prereleases with a v1 notice. Exact is idempotent and immune
+      # to that range rot.
+      #
+      # The message below is byte-identical to the deprecation already on
+      # 1.0.0–1.0.4 for all four package names (verified with `npm view`).
+      # The runtime banners added in #1827 (cli/src/cli.ts,
+      # server/src/index.ts, client/bin/start.js) carry separate wording for
+      # the same notice — keep the intent in sync if either changes.
+      #
+      # PREREQUISITE — do not merge until NPM_DEPRECATE_TOKEN exists: a
+      # granular token scoped to the four @modelcontextprotocol/inspector*
+      # packages, stored as an environment secret on `release` (the
+      # required-reviewer gate already protects that environment). OIDC
+      # trusted publishing covers `publish` only; `npm deprecate` is an
+      # ordinary authenticated registry write, and the publishing account
+      # requires 2FA for writes, so an interactive run fails with EOTP.
+      - name: Deprecate the published v1 packages
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p 'require("./package.json").version')"
+          MSG="v1 is deprecated. Upgrade to v2: npm i @modelcontextprotocol/inspector@latest. v1 gets security fixes only, published under the v1-latest tag."
+          # An empty message LIFTS deprecation — fail loudly rather than
+          # silently un-deprecating what was just published.
+          [ -n "$MSG" ] || { echo "refusing to run with an empty deprecation message"; exit 1; }
+          for pkg in inspector inspector-cli inspector-client inspector-server; do
+            npm deprecate "@modelcontextprotocol/${pkg}@${VERSION}" "$MSG"
+          done
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_DEPRECATE_TOKEN }}
+
   publish-github-container-registry:
     runs-on: ubuntu-latest
     if: github.event_name == 'release'
