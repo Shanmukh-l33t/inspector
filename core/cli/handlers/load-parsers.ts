@@ -1,3 +1,5 @@
+import { UsageError } from "../exit-codes.js";
+
 /**
  * Commander-style parsers for the numeric `--load-*` flags, shared by both
  * CLIs so they refuse the same inputs.
@@ -17,7 +19,7 @@ export function positiveIntegerParser(flag: string): (value: string) => number {
     const trimmed = value.trim();
     const n = /^\d+$/.test(trimmed) ? Number(trimmed) : NaN;
     if (!Number.isSafeInteger(n) || n <= 0) {
-      throw new Error(`${flag} must be a positive integer.`);
+      throw new UsageError(`${flag} must be a positive integer.`);
     }
     return n;
   };
@@ -28,7 +30,7 @@ export function positiveNumberParser(flag: string): (value: string) => number {
   return (value: string): number => {
     const n = value.trim() === "" ? NaN : Number(value);
     if (!Number.isFinite(n) || n <= 0) {
-      throw new Error(`${flag} must be a positive number.`);
+      throw new UsageError(`${flag} must be a positive number.`);
     }
     return n;
   };

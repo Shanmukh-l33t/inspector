@@ -21,6 +21,7 @@
  * first word is `--cli` (web and TUI flags are out of scope and fall back to
  * the shell's default file completion).
  */
+import { UsageError } from "@inspector/core/cli/exit-codes.js";
 import type { Command, Option } from "commander";
 import { LoggingLevelSchema } from "@modelcontextprotocol/core";
 import { ONE_SHOT_METHODS } from "@inspector/core/cli/handlers/method-types.js";
@@ -90,7 +91,7 @@ export function isCompletionShell(value: string): value is CompletionShell {
 /** commander argument parser for `--completion <shell>`. */
 export function parseCompletionShell(value: string): CompletionShell {
   if (!isCompletionShell(value)) {
-    throw new Error(
+    throw new UsageError(
       `Invalid shell: ${value}. Supported shells are: ${COMPLETION_SHELLS.join(", ")}`,
     );
   }

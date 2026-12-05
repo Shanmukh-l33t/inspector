@@ -11,7 +11,8 @@
  * on the failure class without regex-scraping stderr:
  *
  *  - 0: success
- *  - 1: usage / unexpected error (the catch-all; same as before this map)
+ *  - 1: a usage error (`usage`: the command line itself was refused, #3138), or
+ *       an unexpected error (`error`, the catch-all)
  *  - 2: `--app-info` probe found no MCP App on the tool
  *  - 3: authentication failed or is required (401 / WWW-Authenticate, an
  *       OAuth protocol error, an OAuth callback timeout, a declined or
@@ -275,5 +276,21 @@ export class CliExitCodeError extends Error {
     this.name = "CliExitCodeError";
     this.exitCode = exitCode;
     this.envelope = envelope;
+  }
+}
+
+/**
+ * A refusal of the command line itself (#3138): a malformed or mistyped flag
+ * value, a missing required flag, a conflicting or misplaced flag. Exit 1 with
+ * envelope `code: "usage"`, so a caller can tell "fix the flags" from the
+ * catch-all `error` ("something unexpected broke") whichever flag spelled the
+ * input. A refusal with a more specific code throws {@link CliExitCodeError}
+ * with that code instead.
+ */
+export class UsageError extends CliExitCodeError {
+  constructor(message: string, options?: { cause?: unknown }) {
+    super(EXIT_CODES.USAGE, message, { code: "usage" });
+    this.name = "UsageError";
+    if (options?.cause !== undefined) this.cause = options.cause;
   }
 }

@@ -1310,7 +1310,7 @@ prose from stderr:
 | Code | Meaning                                                                       |
 | ---- | ----------------------------------------------------------------------------- |
 | `0`  | Success.                                                                      |
-| `1`  | Usage / unexpected error (the catch-all). An unsupported server URL scheme (`ftp://`, `ws://`) is refused here, before any request. |
+| `1`  | Usage error (`usage`): a refusal of the command line itself, with the same `code` whichever flag spelled the input. That covers a malformed or wrongly typed `--tool-arg` / `--tool-args-json` / `--metadata` / inline JSON value, a missing required flag, an unknown or conflicting flag, a bad flag value, and an unsupported server URL scheme (`ftp://`, `ws://`), all refused before any request. A refusal with a more specific code keeps it (`load_flag_conflict`, `output_write_failed`, the load-config codes). Anything else that exits `1` is an unexpected failure, `error` (the catch-all). |
 | `2`  | No MCP App found on the tool (`--app-info` probe).                            |
 | `3`  | Authentication failed or is required: a 401/403 or typed SDK auth error (`auth_required`), an OAuth protocol error from the authorization server (`oauth_error` — a declined consent, a token-endpoint `invalid_grant`), no OAuth callback before the deadline (`oauth_timeout`), a step-up answered **N** (`step_up_declined`), or a re-authorization that still lacks the required scopes (`insufficient_scope`). |
 | `4`  | Server unreachable (DNS, connection refused, timeout, `fetch failed`).        |

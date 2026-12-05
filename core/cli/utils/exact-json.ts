@@ -1,3 +1,5 @@
+import { UsageError } from "../exit-codes.js";
+
 /**
  * `JSON.parse` that refuses to round an integer (#3068), shared by the
  * one-shot CLI and mcpdo for every flag whose value is parsed as JSON:
@@ -116,7 +118,7 @@ export function parseJsonOrString(text: string, label: string): unknown {
   } catch (e) {
     if (e instanceof SyntaxError) return text;
     if (e instanceof ImpreciseJsonIntegerError) {
-      throw new Error(`Invalid ${label}: ${e.message}`, { cause: e });
+      throw new UsageError(`Invalid ${label}: ${e.message}`, { cause: e });
     }
     throw e;
   }

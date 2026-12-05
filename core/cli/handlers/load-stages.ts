@@ -1,3 +1,4 @@
+import { UsageError } from "../exit-codes.js";
 import type { LoadThresholds } from "./load-thresholds.js";
 
 /**
@@ -49,7 +50,7 @@ export function loadStepsParser(value: string): number[] {
     levels.length === 0 ||
     levels.some((n) => !Number.isFinite(n) || n <= 0)
   ) {
-    throw new Error(
+    throw new UsageError(
       "--load-steps must be a comma-separated list of positive numbers, e.g. 10,25,50.",
     );
   }
@@ -66,7 +67,7 @@ export function loadRampParser(value: string): LoadRamp {
     parts.length !== 3 ||
     ![from, to, durationSec].every((n) => Number.isFinite(n) && n! > 0)
   ) {
-    throw new Error(
+    throw new UsageError(
       "--load-ramp must be <from>:<to>:<seconds>, three positive numbers, e.g. 10:100:60.",
     );
   }
@@ -76,7 +77,7 @@ export function loadRampParser(value: string): LoadRamp {
 /** Commander-style parser for `--load-step-by`. */
 export function loadStepByParser(value: string): LoadStepBy {
   if (value !== "concurrency" && value !== "rate") {
-    throw new Error("--load-step-by must be concurrency or rate.");
+    throw new UsageError("--load-step-by must be concurrency or rate.");
   }
   return value;
 }

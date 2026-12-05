@@ -23,12 +23,19 @@ import {
   CliExitCodeError,
   EXIT_CODES,
   mapJsonStrings,
+  UsageError,
   type ErrorEnvelope,
 } from "./exit-codes.js";
 
 // Moved to `exit-codes.ts` (#2911); re-exported so every existing importer
 // keeps working.
-export { CliExitCodeError, EXIT_CODES, mapJsonStrings, type ErrorEnvelope };
+export {
+  CliExitCodeError,
+  EXIT_CODES,
+  mapJsonStrings,
+  UsageError,
+  type ErrorEnvelope,
+};
 
 /** The envelope fields that only a rate-limited failure carries. */
 type RateLimitFields = Pick<
@@ -326,7 +333,7 @@ function classifyUnredacted(
     return {
       exitCode: EXIT_CODES.USAGE,
       envelope: {
-        code: "error",
+        code: "usage",
         message,
         ...(url !== undefined && { url }),
       },

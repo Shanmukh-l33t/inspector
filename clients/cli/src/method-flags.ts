@@ -1,3 +1,5 @@
+import { UsageError } from "@inspector/core/cli/exit-codes.js";
+
 /**
  * Which `--method` each method-specific flag applies to, and the check that
  * rejects a flag given to any other method (#3073).
@@ -118,7 +120,7 @@ export function assertMethodFlagsApply(options: MethodFlagOptions): void {
       : undefined;
   for (const flag of givenMethodFlags(options)) {
     if (shortCircuit !== undefined) {
-      throw new Error(
+      throw new UsageError(
         `${flag} cannot be combined with ${shortCircuit}, which runs no method.`,
       );
     }
@@ -130,7 +132,7 @@ export function assertMethodFlagsApply(options: MethodFlagOptions): void {
       options.method === undefined
         ? "no --method was given"
         : `it has no effect with --method ${options.method}`;
-    throw new Error(
+    throw new UsageError(
       `${flag} applies only to ${describeMethods(methods)}; ${used}.`,
     );
   }

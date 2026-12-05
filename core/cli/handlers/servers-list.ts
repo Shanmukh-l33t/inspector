@@ -1,3 +1,4 @@
+import { UsageError } from "../exit-codes.js";
 import type {
   InspectorServerSettings,
   MCPServerConfig,
@@ -137,7 +138,7 @@ export async function showServerEntry(
 ): Promise<ServerShowEntry> {
   const name = serverName.trim();
   if (!name) {
-    throw new Error("servers/show requires a server name.");
+    throw new UsageError("servers/show requires a server name.");
   }
   const entries = await loadServerEntries(serverOptions);
   const selected = selectServerEntry(entries, name);
