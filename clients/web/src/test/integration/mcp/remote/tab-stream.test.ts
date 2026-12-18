@@ -13,7 +13,7 @@ import { createHmac } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRemoteApp } from "@inspector/core/mcp/remote/node/server.js";
 import { WEBHOOK_RECEIVER_PATH } from "@inspector/core/mcp/remote/constants.js";
 import { parseSSE } from "@inspector/core/mcp/remote/remoteClientTransport.js";
@@ -147,6 +147,71 @@ describe("GET /api/tab/stream + POST /api/tab/attach (#3107)", () => {
     const b = await openTab(remote);
     expect(a.tabId).toEqual(expect.any(String));
     expect(a.tabId).not.toBe(b.tabId);
+  });
+
+  it("sends keepalive comments while the tab stream is idle, and stops when the tab closes", async () => {
+    const keepaliveMs = 20;
+    const setIntervalSpy = vi.spyOn(globalThis, "setInterval");
+    const clearIntervalSpy = vi.spyOn(globalThis, "clearInterval");
+    const remote = makeRemote({ tabStreamKeepaliveMs: keepaliveMs });
+    const controller = new AbortController();
+    let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+    try {
+      const res = await remote.app.request(
+        new Request(`http://test${TAB_STREAM_PATH}`, {
+          signal: controller.signal,
+        }),
+      );
+      expect(res.headers.get("content-type")).toMatch(/text\/event-stream/);
+      reader = res.body!.getReader();
+      const decoder = new TextDecoder();
+      let text = "";
+      const readNext = async (): Promise<void> => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          const chunk = await Promise.race([
+            reader!.read(),
+            new Promise<never>((_, reject) => {
+              timer = setTimeout(
+                () => reject(new Error("idle stream sent no bytes")),
+                500,
+              );
+            }),
+          ]);
+          if (chunk.done) throw new Error("tab stream ended");
+          text += decoder.decode(chunk.value, { stream: true });
+        } finally {
+          clearTimeout(timer);
+        }
+      };
+      while (!text.includes("event: hello")) await readNext();
+      // Two comments prove the keepalive repeats across multiple idle periods.
+      while ((text.match(/: keepalive\n\n/g) ?? []).length < 2)
+        await readNext();
+      expect(text.indexOf("event: hello")).toBeLessThan(
+        text.indexOf(": keepalive"),
+      );
+
+      const intervalIndex = setIntervalSpy.mock.calls.findIndex(
+        (call) => call[1] === keepaliveMs,
+      );
+      expect(intervalIndex).toBeGreaterThanOrEqual(0);
+      const handle = setIntervalSpy.mock.results[intervalIndex]!.value;
+      controller.abort();
+      void reader.cancel().catch(() => {});
+      reader = undefined;
+      await expect
+        .poll(
+          () => clearIntervalSpy.mock.calls.some((call) => call[0] === handle),
+          { timeout: 1000 },
+        )
+        .toBe(true);
+    } finally {
+      controller.abort();
+      if (reader) void reader.cancel().catch(() => {});
+      setIntervalSpy.mockRestore();
+      clearIntervalSpy.mockRestore();
+    }
   });
 
   it("routes an attached session's events onto the tab", async () => {

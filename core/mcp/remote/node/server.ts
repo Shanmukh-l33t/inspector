@@ -163,6 +163,15 @@ import { ZodError } from "zod";
  */
 const SSE_PRIMING_COMMENT = ":\n\n";
 
+/**
+ * How often an idle `/api/tab/stream` writes an SSE comment. A reverse proxy
+ * with a 60s idle timeout (an ALB default, for one) closes a stream that has
+ * sent no bytes since its hello, ending every session attached to the tab.
+ * Comments are inert to SSE parsers and keep the connection active.
+ */
+const TAB_STREAM_KEEPALIVE_MS = 15_000;
+const TAB_STREAM_KEEPALIVE_COMMENT = ": keepalive\n\n";
+
 /** One open `/api/tab/stream` and the sessions routed onto it (#3107). */
 interface TabChannel {
   write: (event: string, data: unknown) => Promise<void>;
@@ -360,6 +369,12 @@ export interface RemoteServerOptions {
    * small value.
    */
   sessionDetachGraceMs?: number;
+
+  /**
+   * How often an idle `/api/tab/stream` sends an SSE comment keepalive.
+   * Default {@link TAB_STREAM_KEEPALIVE_MS}; tests pass a small value.
+   */
+  tabStreamKeepaliveMs?: number;
 
   /** Optional storage directory for /api/storage/:storeId. Default: ~/.mcp-inspector/storage */
   storageDir?: string;
@@ -798,6 +813,8 @@ export function createRemoteApp(
   const sessions = new Map<string, RemoteSession>();
   const sessionDetachGraceMs =
     options.sessionDetachGraceMs ?? RemoteSession.DEFAULT_DETACH_GRACE_MS;
+  const tabStreamKeepaliveMs =
+    options.tabStreamKeepaliveMs ?? TAB_STREAM_KEEPALIVE_MS;
   /**
    * Arm the detach grace on `session` (#2824): unless a consumer attaches
    * within the window, close its transport — which ends a stdio child — and
@@ -3967,9 +3984,17 @@ export function createRemoteApp(
       // is registered (see primeAndHoldSseStream).
       const hello: TabHello = { tabId };
 
+      // Inert comments, written even while the tab is idle, so a proxy's idle
+      // timeout does not close the stream and drop every session attached to
+      // the tab. Cleared by the same abort cleanup the rest of the stream uses.
+      const keepalive = setInterval(() => {
+        void stream.write(TAB_STREAM_KEEPALIVE_COMMENT);
+      }, tabStreamKeepaliveMs);
+
       await primeAndHoldSseStream(
         stream,
         () => {
+          clearInterval(keepalive);
           tabs.delete(tabId);
           serverEventSubscribers.delete(sendServersChange);
           // Voided: Hono's abort subscriber cannot await, and maybeStopWatcher
