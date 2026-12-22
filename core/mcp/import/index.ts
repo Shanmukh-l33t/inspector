@@ -9,6 +9,7 @@ export { parseClientConfig } from "./clientConfig.js";
 export {
   parseServerJson,
   buildServerConfigForSelection,
+  buildServerImportSettings,
   selectServerJsonOption,
 } from "./serverJson.js";
 export type { ParsedServerJson } from "./serverJson.js";

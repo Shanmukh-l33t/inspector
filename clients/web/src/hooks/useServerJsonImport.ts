@@ -9,12 +9,14 @@ import { useEffect, useMemo, useState } from "react";
 import {
   parseServerJson,
   buildServerConfigForSelection,
+  buildServerImportSettings,
   isRuntimeControlEnvVar,
   selectServerJsonOption,
   type ParsedServerJson,
 } from "@inspector/core/mcp/import/index.js";
 import type {
   InspectorServerJsonDraft,
+  InspectorServerSettings,
   MCPServerConfig,
 } from "@inspector/core/mcp/types.js";
 import type {
@@ -45,6 +47,7 @@ export const HIGHLIGHT_DURATION_MS = 250;
 const EMPTY_DRAFT: InspectorServerJsonDraft = {
   rawText: "",
   envOverrides: {},
+  headerOverrides: {},
 };
 
 /** Result of parsing the current draft text. */
@@ -167,7 +170,11 @@ export interface UseServerJsonImportOptions {
   /** Ids already in use — drives the duplicate-id warning. */
   existingIds: string[];
   /** Persist the chosen server. Resolves once the catalog has been updated. */
-  onAddServer: (id: string, config: MCPServerConfig) => Promise<void> | void;
+  onAddServer: (
+    id: string,
+    config: MCPServerConfig,
+    settings?: InspectorServerSettings,
+  ) => Promise<void> | void;
 }
 
 /** View-model the dumb `ImportServerJsonPanel` renders from. */
@@ -176,6 +183,8 @@ export interface ServerJsonImportViewModel {
   validation: ValidationResult[];
   packages?: PackageInfo[];
   envVars: EnvVarInfo[];
+  /** Header fields declared for the selected option (remotes only). */
+  headers: EnvVarInfo[];
   /** What importing the selected option will save and run. */
   launchPreview?: LaunchPreview;
   /**
@@ -191,6 +200,7 @@ export interface ServerJsonImportViewModel {
   setRawText: (content: string) => void;
   selectPackage: (index: number) => void;
   setEnvVar: (name: string, value: string) => void;
+  setHeader: (name: string, value: string) => void;
   setServerName: (name: string) => void;
   setRuntimeControlAcknowledged: (acknowledged: boolean) => void;
   pickFile: (file: File | null) => Promise<void>;
@@ -349,6 +359,14 @@ export function useServerJsonImport({
       : {}),
   }));
 
+  const headers: EnvVarInfo[] = (selectedOption?.headers ?? []).map((h) => ({
+    name: h.name,
+    description: h.description,
+    required: h.required,
+    value: ownValue(draft.headerOverrides, h.name) ?? h.default ?? "",
+    ...(h.isSecret && h.default === undefined ? { isSecret: true } : {}),
+  }));
+
   const launchPreview = selectedConfig
     ? describeLaunch(selectedConfig, secrets)
     : undefined;
@@ -412,6 +430,13 @@ export function useServerJsonImport({
     }));
   }
 
+  function setHeader(name: string, value: string) {
+    setDraft((d) => ({
+      ...d,
+      headerOverrides: { ...d.headerOverrides, [name]: value },
+    }));
+  }
+
   function setServerName(name: string) {
     setDraft((d) => ({ ...d, nameOverride: name }));
   }
@@ -471,8 +496,13 @@ export function useServerJsonImport({
       );
       return false;
     }
+    const settings = buildServerImportSettings(
+      sel.selectedOption,
+      draft.headerOverrides,
+    );
     try {
-      await onAddServer(sel.serverId, config);
+      if (settings) await onAddServer(sel.serverId, config, settings);
+      else await onAddServer(sel.serverId, config);
       return true;
     } catch (err) {
       setSubmitError(errorMessage(err));
@@ -485,6 +515,7 @@ export function useServerJsonImport({
     validation: allValidation,
     packages,
     envVars,
+    headers,
     launchPreview,
     runtimeControlAcknowledged,
     canAdd,
@@ -494,6 +525,7 @@ export function useServerJsonImport({
     setRawText,
     selectPackage,
     setEnvVar,
+    setHeader,
     setServerName,
     setRuntimeControlAcknowledged,
     pickFile,

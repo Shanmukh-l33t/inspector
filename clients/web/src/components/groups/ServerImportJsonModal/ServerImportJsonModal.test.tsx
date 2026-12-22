@@ -148,6 +148,48 @@ describe("ServerImportJsonModal", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it("saves a remote's required header as settings", async () => {
+    const user = userEvent.setup({ delay: null });
+    const onAddServer = vi.fn().mockResolvedValue(undefined);
+    renderWithMantine(
+      <ServerImportJsonModal
+        opened
+        existingIds={[]}
+        onClose={vi.fn()}
+        onAddServer={onAddServer}
+      />,
+    );
+    await pasteJson(
+      JSON.stringify({
+        name: "io.github.demo/weather",
+        remotes: [
+          {
+            type: "streamable-http",
+            url: "http://127.0.0.1:39017/mcp",
+            headers: [
+              {
+                name: "X-API-Key",
+                description: "API key",
+                isRequired: true,
+                isSecret: true,
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    await user.type(await screen.findByLabelText(/X-API-Key/), "secret");
+    await user.click(screen.getByRole("button", { name: "Add Server" }));
+    await waitFor(() => expect(onAddServer).toHaveBeenCalledTimes(1));
+    const [id, config, settings] = onAddServer.mock.calls[0];
+    expect(id).toBe("weather");
+    expect(config).toEqual({
+      type: "streamable-http",
+      url: "http://127.0.0.1:39017/mcp",
+    });
+    expect(settings?.headers).toEqual([{ key: "X-API-Key", value: "secret" }]);
+  });
+
   it("honors a server name override", async () => {
     const user = userEvent.setup({ delay: null });
     const onAddServer = vi.fn().mockResolvedValue(undefined);

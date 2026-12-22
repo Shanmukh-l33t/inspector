@@ -3,6 +3,7 @@ import {
   parseServerJson,
   buildServerConfig,
   buildServerConfigForSelection,
+  buildServerImportSettings,
   deriveServerId,
   resolveServerId,
   selectServerJsonOption,
@@ -468,6 +469,98 @@ describe("parseServerJson — remotes", () => {
     );
     expect(parsed.options).toHaveLength(1);
   });
+
+  it("parses declared headers without putting them in the config", () => {
+    const parsed = parseServerJson(
+      JSON.stringify({
+        name: "io.github.demo/weather",
+        remotes: [
+          {
+            type: "streamable-http",
+            url: "http://127.0.0.1:39017/mcp",
+            headers: [
+              {
+                name: "X-API-Key",
+                description: "API key",
+                isRequired: true,
+                isSecret: true,
+              },
+              { name: "X-Region", default: "us-east-1" },
+            ],
+          },
+        ],
+      }),
+    );
+    const opt = parsed.options[0];
+    expect(opt.baseConfig).toEqual({
+      type: "streamable-http",
+      url: "http://127.0.0.1:39017/mcp",
+    });
+    expect(opt.headers).toEqual([
+      {
+        name: "X-API-Key",
+        description: "API key",
+        required: true,
+        isSecret: true,
+      },
+      {
+        name: "X-Region",
+        description: undefined,
+        required: false,
+        default: "us-east-1",
+      },
+    ]);
+  });
+
+  it("reads snake_case header fields and ignores malformed entries", () => {
+    const parsed = parseServerJson(
+      JSON.stringify({
+        name: "com.example/h",
+        remotes: [
+          {
+            type: "streamable-http",
+            url: "https://x/mcp",
+            headers: [
+              null,
+              { description: "nameless" },
+              {
+                name: "X-Token",
+                is_required: true,
+                is_secret: true,
+                value: "v",
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(parsed.options[0].headers).toEqual([
+      {
+        name: "X-Token",
+        description: undefined,
+        required: true,
+        default: "v",
+        isSecret: true,
+      },
+    ]);
+  });
+
+  it("rejects a remote whose header name is not an HTTP token", () => {
+    expect(() =>
+      parseServerJson(
+        JSON.stringify({
+          name: "com.example/bad",
+          remotes: [
+            {
+              type: "streamable-http",
+              url: "https://x/mcp",
+              headers: [{ name: "Bad Header" }],
+            },
+          ],
+        }),
+      ),
+    ).toThrow(/No runnable/);
+  });
 });
 
 describe("parseServerJson — wrapper + snake_case + errors", () => {
@@ -622,5 +715,46 @@ describe("buildServerConfigForSelection", () => {
     if (config.type === "stdio") {
       expect(config.env?.NOT_DECLARED).toBeUndefined();
     }
+  });
+});
+
+describe("buildServerImportSettings", () => {
+  const remote = (headers: unknown[]) =>
+    parseServerJson(
+      JSON.stringify({
+        name: "com.example/r",
+        remotes: [{ type: "streamable-http", url: "https://x/mcp", headers }],
+      }),
+    ).options[0];
+
+  it("merges declared header defaults with the user's overrides", () => {
+    const opt = remote([
+      { name: "X-API-Key", isRequired: true, isSecret: true },
+      { name: "X-Region", default: "us" },
+      { name: "X-Trace", default: "on" },
+    ]);
+    const settings = buildServerImportSettings(opt, {
+      "X-API-Key": "secret",
+      "X-Region": "eu",
+      "X-Trace": "",
+      "X-Not-Declared": "ignored",
+    });
+    expect(settings?.headers).toEqual([
+      { key: "X-Region", value: "eu" },
+      { key: "X-API-Key", value: "secret" },
+    ]);
+    expect(settings?.metadata).toEqual({});
+  });
+
+  it("returns undefined when no header value is set", () => {
+    expect(buildServerImportSettings(remote([]), {})).toBeUndefined();
+    expect(
+      buildServerImportSettings(remote([{ name: "X-API-Key" }]), {
+        "X-API-Key": "",
+      }),
+    ).toBeUndefined();
+    expect(
+      buildServerImportSettings(parseServerJson(npmServerJson).options[0], {}),
+    ).toBeUndefined();
   });
 });

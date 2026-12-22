@@ -1261,6 +1261,7 @@ export interface InspectorServerJsonDraft {
   parsed?: unknown;
   selectedPackageIndex?: number;
   envOverrides: Record<string, string>;
+  headerOverrides: Record<string, string>;
   nameOverride?: string;
 }
 

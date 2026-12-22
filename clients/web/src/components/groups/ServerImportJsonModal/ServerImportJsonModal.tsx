@@ -4,7 +4,10 @@
  */
 
 import { Modal, Text } from "@mantine/core";
-import type { MCPServerConfig } from "@inspector/core/mcp/types.js";
+import type {
+  InspectorServerSettings,
+  MCPServerConfig,
+} from "@inspector/core/mcp/types.js";
 import { useServerJsonImport } from "../../../hooks/useServerJsonImport";
 import { ImportServerJsonPanel } from "../ImportServerJsonPanel/ImportServerJsonPanel";
 
@@ -17,7 +20,11 @@ export interface ServerImportJsonModalProps {
   existingIds: string[];
   onClose: () => void;
   /** Persist the chosen server. Resolves once the catalog has been updated. */
-  onAddServer: (id: string, config: MCPServerConfig) => Promise<void> | void;
+  onAddServer: (
+    id: string,
+    config: MCPServerConfig,
+    settings?: InspectorServerSettings,
+  ) => Promise<void> | void;
 }
 
 /**
@@ -52,6 +59,7 @@ export function ServerImportJsonModal({
         validation={vm.validation}
         packages={vm.packages}
         envVars={vm.envVars}
+        headers={vm.headers}
         launchPreview={vm.launchPreview}
         runtimeControlAcknowledged={vm.runtimeControlAcknowledged}
         onRuntimeControlAcknowledgedChange={vm.setRuntimeControlAcknowledged}
@@ -62,6 +70,7 @@ export function ServerImportJsonModal({
         onJsonChange={vm.setRawText}
         onSelectPackage={vm.selectPackage}
         onEnvVarChange={vm.setEnvVar}
+        onHeaderChange={vm.setHeader}
         onServerNameChange={vm.setServerName}
         defaultServerName={vm.defaultServerName}
         onAddServer={addAndClose}

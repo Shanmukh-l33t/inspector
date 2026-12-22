@@ -325,6 +325,74 @@ describe("useServerJsonImport", () => {
     ).toBe("secret");
   });
 
+  it("surfaces declared remote headers and saves them as settings", async () => {
+    const onAddServer = vi.fn(async () => {});
+    const { result } = setup({ onAddServer });
+    typeAndFlush(
+      result,
+      JSON.stringify({
+        name: "io.github.demo/weather",
+        remotes: [
+          {
+            type: "streamable-http",
+            url: "http://127.0.0.1:39017/mcp",
+            headers: [
+              {
+                name: "X-API-Key",
+                description: "API key",
+                isRequired: true,
+                isSecret: true,
+              },
+              { name: "X-Bearer", isSecret: true, default: "tok" },
+              { name: "X-Region", default: "us" },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(result.current.headers).toEqual([
+      {
+        name: "X-API-Key",
+        description: "API key",
+        required: true,
+        value: "",
+        isSecret: true,
+      },
+      {
+        name: "X-Bearer",
+        description: undefined,
+        required: false,
+        value: "tok",
+      },
+      {
+        name: "X-Region",
+        description: undefined,
+        required: false,
+        value: "us",
+      },
+    ]);
+    act(() => result.current.setHeader("X-API-Key", "secret"));
+    expect(
+      result.current.headers.find((h) => h.name === "X-API-Key")?.value,
+    ).toBe("secret");
+    let ok = false;
+    await act(async () => {
+      ok = await result.current.submit();
+    });
+    expect(ok).toBe(true);
+    expect(onAddServer).toHaveBeenCalledWith(
+      "weather",
+      { type: "streamable-http", url: "http://127.0.0.1:39017/mcp" },
+      expect.objectContaining({
+        headers: [
+          { key: "X-Bearer", value: "tok" },
+          { key: "X-Region", value: "us" },
+          { key: "X-API-Key", value: "secret" },
+        ],
+      }),
+    );
+  });
+
   it("re-opens the File Contents disclosure when cleared", () => {
     const { result } = setup();
     typeAndFlush(result, VALID_SERVER_JSON);

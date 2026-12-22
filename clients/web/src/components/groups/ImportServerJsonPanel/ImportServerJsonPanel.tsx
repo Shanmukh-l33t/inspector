@@ -81,6 +81,8 @@ export interface ImportServerJsonPanelProps {
   validation: ValidationResult[];
   packages?: PackageInfo[];
   envVars: EnvVarInfo[];
+  /** Remote header fields declared for the selected option. */
+  headers?: EnvVarInfo[];
   /** The resolved launch of the selected option; shown whenever present. */
   launchPreview?: LaunchPreview;
   /**
@@ -92,6 +94,7 @@ export interface ImportServerJsonPanelProps {
   onJsonChange: (content: string) => void;
   onSelectPackage: (index: number) => void;
   onEnvVarChange: (name: string, value: string) => void;
+  onHeaderChange: (name: string, value: string) => void;
   onServerNameChange: (name: string) => void;
   /** The id derived from the server.json `name`, shown read-only in the
    *  Server Name disclosure (the override field replaces it when set). */
@@ -276,39 +279,39 @@ function RuntimeControlWarning({
   );
 }
 
-interface EnvVarFieldProps {
-  envVar: EnvVarInfo;
-  onEnvVarChange: (name: string, value: string) => void;
+interface InputFieldProps {
+  field: EnvVarInfo;
+  onChange: (name: string, value: string) => void;
 }
 
 /**
- * One editable env var. A declared secret gets a `PasswordInput`, whose
- * visibility toggle occupies the right section the clear button uses
+ * One editable env var or header. A declared secret gets a `PasswordInput`,
+ * whose visibility toggle occupies the right section the clear button uses
  * elsewhere, so it has no clear button.
  */
-function EnvVarField({ envVar, onEnvVarChange }: EnvVarFieldProps) {
-  if (envVar.isSecret) {
+function InputField({ field, onChange }: InputFieldProps) {
+  if (field.isSecret) {
     return (
       <PasswordInput
-        label={envVar.name}
-        description={envVar.description}
-        withAsterisk={envVar.required}
-        value={envVar.value}
-        onChange={(e) => onEnvVarChange(envVar.name, e.currentTarget.value)}
+        label={field.name}
+        description={field.description}
+        withAsterisk={field.required}
+        value={field.value}
+        onChange={(e) => onChange(field.name, e.currentTarget.value)}
       />
     );
   }
   return (
     <TextInput
-      label={envVar.name}
-      description={envVar.description}
-      withAsterisk={envVar.required}
-      value={envVar.value}
-      onChange={(e) => onEnvVarChange(envVar.name, e.currentTarget.value)}
+      label={field.name}
+      description={field.description}
+      withAsterisk={field.required}
+      value={field.value}
+      onChange={(e) => onChange(field.name, e.currentTarget.value)}
       rightSectionPointerEvents="auto"
       rightSection={
-        envVar.value ? (
-          <ClearButton onClick={() => onEnvVarChange(envVar.name, "")} />
+        field.value ? (
+          <ClearButton onClick={() => onChange(field.name, "")} />
         ) : null
       }
     />
@@ -324,12 +327,14 @@ export function ImportServerJsonPanel({
   validation,
   packages,
   envVars,
+  headers = [],
   launchPreview,
   runtimeControlAcknowledged,
   onRuntimeControlAcknowledgedChange,
   onJsonChange,
   onSelectPackage,
   onEnvVarChange,
+  onHeaderChange,
   onServerNameChange,
   defaultServerName,
   onAddServer,
@@ -471,10 +476,24 @@ export function ImportServerJsonPanel({
               <Divider />
               <Title order={5}>Environment Variables:</Title>
               {envVars.map((envVar) => (
-                <EnvVarField
+                <InputField
                   key={envVar.name}
-                  envVar={envVar}
-                  onEnvVarChange={onEnvVarChange}
+                  field={envVar}
+                  onChange={onEnvVarChange}
+                />
+              ))}
+            </>
+          )}
+
+          {headers.length > 0 && (
+            <>
+              <Divider />
+              <Title order={5}>Headers:</Title>
+              {headers.map((header) => (
+                <InputField
+                  key={header.name}
+                  field={header}
+                  onChange={onHeaderChange}
                 />
               ))}
             </>

@@ -16,11 +16,16 @@
  * historically returned the same fields in snake_case. We read both so a blob
  * copied from either source imports cleanly.
  */
-import type { MCPServerConfig, StdioServerConfig } from "../types.js";
+import type {
+  InspectorServerSettings,
+  MCPServerConfig,
+  StdioServerConfig,
+} from "../types.js";
+import { storedFieldsToInspectorSettings } from "../serverList.js";
 import { validateStoreId } from "../../storage/store-id.js";
 
-/** A registry package's environment-variable declaration. */
-export interface ServerJsonEnvVar {
+/** A registry input declaration: a package env var or a remote header. */
+export interface ServerJsonInputVar {
   name: string;
   description?: string;
   required: boolean;
@@ -50,7 +55,9 @@ export interface ServerJsonOption {
    */
   baseConfig: MCPServerConfig;
   /** Env vars declared for this option (empty for remotes). */
-  envVars: ServerJsonEnvVar[];
+  envVars: ServerJsonInputVar[];
+  /** Headers declared for this option (remotes only; empty for packages). */
+  headers: ServerJsonInputVar[];
 }
 
 export interface ParsedServerJson {
@@ -108,24 +115,30 @@ export function deriveServerId(fullName: string): string {
  */
 const ENV_VAR_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
+/** RFC 9110 header token, matching the transport's own header-name check. */
+const HEADER_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+
 /**
- * Parse an `environmentVariables` array into our env-var descriptors, or null
- * when any declared name is not a valid identifier. Null rejects the whole
- * package rather than dropping the one variable: a dropped variable may be a
- * required one, and launching without it would be a silently misconfigured
- * server, so the package is made unrunnable the way a bad identifier is.
+ * Parse a declared input list (`environmentVariables` or a remote's `headers`)
+ * into descriptors, or null when any declared name fails `namePattern`. Null
+ * rejects the whole option rather than dropping the one entry: a dropped entry
+ * may be a required one, and launching without it would be a silently
+ * misconfigured server, so the option is made unrunnable the way a bad name is.
  */
-function parseEnvVars(rawList: unknown[]): ServerJsonEnvVar[] | null {
-  const out: ServerJsonEnvVar[] = [];
+function parseInputVars(
+  rawList: unknown[],
+  namePattern: RegExp,
+): ServerJsonInputVar[] | null {
+  const out: ServerJsonInputVar[] = [];
   for (const entry of rawList) {
     const obj = asObject(entry);
     if (!obj) continue;
     const name = asString(obj.name);
     // Only an absent (or non-string) name is skipped. An explicit empty string
     // is a declared variable with an invalid identifier, so it falls through
-    // to the check below and rejects the package like any other bad name.
+    // to the check below and rejects the option like any other bad name.
     if (name === undefined) continue;
-    if (!ENV_VAR_NAME.test(name)) return null;
+    if (!namePattern.test(name)) return null;
     const required = Boolean(pick(obj, "isRequired", "is_required"));
     const isSecret = Boolean(pick(obj, "isSecret", "is_secret"));
     // The schema's `value` is a *fixed* value and `default` a suggestion; we
@@ -171,7 +184,7 @@ function resolveArguments(rawList: unknown[]): string[] {
 }
 
 /** Build the env map for a package: declared defaults only (overrides applied later). */
-function defaultEnv(envVars: ServerJsonEnvVar[]): Record<string, string> {
+function defaultEnv(envVars: ServerJsonInputVar[]): Record<string, string> {
   const env: Record<string, string> = {};
   for (const v of envVars) {
     if (v.default !== undefined) env[v.name] = v.default;
@@ -260,8 +273,9 @@ function parsePackage(raw: Record<string, unknown>): ServerJsonOption | null {
   );
   if (!runtime) return null;
 
-  const envVars = parseEnvVars(
+  const envVars = parseInputVars(
     asArray(pick(raw, "environmentVariables", "environment_variables")),
+    ENV_VAR_NAME,
   );
   if (!envVars) return null;
   const packageArgs = resolveArguments(
@@ -311,6 +325,7 @@ function parsePackage(raw: Record<string, unknown>): ServerJsonOption | null {
     runtimeHint: runtime.runtimeHint,
     baseConfig,
     envVars,
+    headers: [],
   };
 }
 
@@ -332,6 +347,8 @@ function parseRemote(raw: Record<string, unknown>): ServerJsonOption | null {
   const type = asString(raw.type);
   const url = asString(raw.url);
   if (!url) return null;
+  const headers = parseInputVars(asArray(raw.headers), HEADER_NAME);
+  if (!headers) return null;
   const transport = type === "sse" ? "sse" : "streamable-http";
   const resolvedUrl = resolveRemoteUrl(url, asObject(raw.variables));
   const baseConfig: MCPServerConfig =
@@ -347,6 +364,7 @@ function parseRemote(raw: Record<string, unknown>): ServerJsonOption | null {
     runtimeHint: transport,
     baseConfig,
     envVars: [],
+    headers,
   };
 }
 
@@ -490,4 +508,28 @@ export function buildServerConfigForSelection(
     overrides[v.name] = envOverrides[v.name];
   }
   return buildServerConfig(option, overrides);
+}
+
+/**
+ * Build the Inspector settings carrying a remote's declared headers, with the
+ * user's overrides merged over the declared defaults. Empty values are dropped
+ * like env overrides, undeclared names are ignored, and undefined is returned
+ * when nothing is set (so an option with no headers persists no settings).
+ */
+export function buildServerImportSettings(
+  option: ServerJsonOption,
+  headerOverrides: Record<string, string>,
+): InspectorServerSettings | undefined {
+  const headers: Record<string, string> = {};
+  for (const h of option.headers) {
+    if (h.default !== undefined) headers[h.name] = h.default;
+  }
+  for (const h of option.headers) {
+    if (!Object.hasOwn(headerOverrides, h.name)) continue;
+    const value = headerOverrides[h.name] ?? "";
+    if (value === "") delete headers[h.name];
+    else headers[h.name] = value;
+  }
+  if (Object.keys(headers).length === 0) return undefined;
+  return storedFieldsToInspectorSettings({ headers });
 }

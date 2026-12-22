@@ -6,6 +6,7 @@ import { ImportServerJsonPanel } from "./ImportServerJsonPanel";
 const emptyDraft: InspectorServerJsonDraft = {
   rawText: "",
   envOverrides: {},
+  headerOverrides: {},
 };
 
 const meta: Meta<typeof ImportServerJsonPanel> = {
@@ -15,6 +16,7 @@ const meta: Meta<typeof ImportServerJsonPanel> = {
     onJsonChange: fn(),
     onSelectPackage: fn(),
     onEnvVarChange: fn(),
+    onHeaderChange: fn(),
     onServerNameChange: fn(),
     onAddServer: fn(),
     envVars: [],
@@ -50,6 +52,7 @@ export const ValidJson: Story = {
         2,
       ),
       envOverrides: {},
+      headerOverrides: {},
     },
     validation: [
       { type: "success", message: "Valid server.json format detected" },
@@ -87,6 +90,7 @@ export const MultiplePackages: Story = {
         2,
       ),
       envOverrides: {},
+      headerOverrides: {},
     },
     validation: [
       { type: "success", message: "Valid server.json format detected" },
@@ -129,6 +133,7 @@ export const WithEnvVars: Story = {
         2,
       ),
       envOverrides: {},
+      headerOverrides: {},
     },
     validation: [
       { type: "success", message: "Valid server.json format detected" },
@@ -183,6 +188,7 @@ export const FullyConfigured: Story = {
       ),
       selectedPackageIndex: 1,
       envOverrides: { TOKEN: "sk-abc123", DEBUG: "true" },
+      headerOverrides: {},
       nameOverride: "My Custom Server",
     },
     validation: [
@@ -274,7 +280,11 @@ const runtimeControlServerJson = JSON.stringify(
 );
 
 const runtimeControlArgs = {
-  draft: { rawText: runtimeControlServerJson, envOverrides: {} },
+  draft: {
+    rawText: runtimeControlServerJson,
+    envOverrides: {},
+    headerOverrides: {},
+  },
   validation: [
     {
       type: "success" as const,

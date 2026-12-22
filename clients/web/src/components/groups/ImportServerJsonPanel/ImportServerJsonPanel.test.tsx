@@ -14,6 +14,7 @@ import {
 const emptyDraft: InspectorServerJsonDraft = {
   rawText: "",
   envOverrides: {},
+  headerOverrides: {},
 };
 
 // Validation results, package selection, env vars, and the name override are
@@ -22,12 +23,14 @@ const emptyDraft: InspectorServerJsonDraft = {
 const draftWithContent: InspectorServerJsonDraft = {
   rawText: '{"name":"x"}',
   envOverrides: {},
+  headerOverrides: {},
 };
 
 const baseHandlers = {
   onJsonChange: vi.fn(),
   onSelectPackage: vi.fn(),
   onEnvVarChange: vi.fn(),
+  onHeaderChange: vi.fn(),
   onServerNameChange: vi.fn(),
   onAddServer: vi.fn(),
 };
@@ -367,6 +370,38 @@ describe("ImportServerJsonPanel", () => {
     expect(onEnvVarChange).toHaveBeenCalledWith("API_KEY", "k");
   });
 
+  it("renders remote header inputs and invokes onHeaderChange", async () => {
+    const user = userEvent.setup();
+    const onHeaderChange = vi.fn();
+    renderWithMantine(
+      <ImportServerJsonPanel
+        {...baseHandlers}
+        onHeaderChange={onHeaderChange}
+        draft={draftWithContent}
+        validation={[]}
+        envVars={[]}
+        headers={[
+          {
+            name: "X-API-Key",
+            description: "API key",
+            required: true,
+            value: "",
+          },
+          { name: "X-Trace", required: false, value: "1", isSecret: true },
+        ]}
+      />,
+    );
+    expect(screen.getByText("Headers:")).toBeInTheDocument();
+    expect(screen.getByText("API key")).toBeInTheDocument();
+    const keyInput = screen.getByLabelText(/X-API-Key/);
+    await user.type(keyInput, "k");
+    expect(onHeaderChange).toHaveBeenCalledWith("X-API-Key", "k");
+    expect(screen.getByLabelText(/X-Trace/)).toHaveAttribute(
+      "type",
+      "password",
+    );
+  });
+
   it("renders a declared secret as a password field", async () => {
     const user = userEvent.setup();
     const onEnvVarChange = vi.fn();
@@ -425,6 +460,7 @@ describe("ImportServerJsonPanel", () => {
         draft={{
           rawText: "{}",
           envOverrides: {},
+          headerOverrides: {},
           nameOverride: "Custom Name",
         }}
         validation={[]}
